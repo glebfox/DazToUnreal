@@ -1,4 +1,5 @@
 #include "DazToUnreal.h"
+#include "DazWidthImport.h"
 #include "Common/UdpSocketBuilder.h"
 #include "Framework/Commands/UICommandList.h"
 #include "DazToUnrealSettings.h"
@@ -1842,7 +1843,11 @@ UObject* FDazToUnrealModule::ImportFromDaz(TSharedPtr<FJsonObject> JsonObject, c
 
 	 if (USkeletalMesh* SkeletalMesh = Cast<USkeletalMesh>(NewObject))
 	 {
-		 switch (ImportData.SkeletonTarget)
+		 DazWidthImport::Update(*SkeletalMesh, *JsonObject, MorphMappings,
+             AssetID == TEXT("Genesis9") && ImportData.SkeletonTarget == EDazSkeletonTarget::None
+             && !ImportData.bFaceCharacterRight);
+
+         switch (ImportData.SkeletonTarget)
 		 {
 		 case EDazSkeletonTarget::EpicSkeleton:
 			 UDazToUnrealBlueprintUtils::ConvertToEpicSkeleton(SkeletalMesh, nullptr);
