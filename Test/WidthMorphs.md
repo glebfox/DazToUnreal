@@ -32,7 +32,7 @@ Look for `DazWidths PASS` and 13 results in the new report. The test compares jo
 
 Use a private copy of the imported skeleton and mesh. In the Skeleton Tree, show retargeting options and set Translation Retargeting to **Skeleton** for all bones affected by either width channel. For the isolated arm trial we applied this recursively from the root. This also suppresses animated translations on other bones, so avoid changing a shared skeleton. The runtime never edits this setting.
 
-Choose **Use Animation Asset** and a non-additive Animation Sequence on that same skeleton. Pause on a bent pose and vary both widths. The sequence supplies rotations while the component supplies the adjusted rest translations. With an incompatible sequence, a different translation mode on any affected bone, an animation graph or a post-process instance, only the surface morphs apply. The test does not implement pose correctives or dual-quaternion skinning.
+Choose **Use Animation Asset** and a non-additive Animation Sequence on that same skeleton. Pause on a bent pose and vary both widths. The sequence supplies rotations while the component supplies the adjusted rest translations. With an incompatible sequence, a different translation mode on any affected bone, an animation graph or a post-process instance, only the surface morphs apply. The optional arm trial below adds pose correctives and enables dual-quaternion skinning separately.
 
 ## Compare captured poses
 
@@ -43,3 +43,33 @@ Choose **Use Animation Asset** and a non-additive Animation Sequence on that sam
 - For each key provide base-resolution XYZ triples in figure space (cm) as `<prefix>_<key>.json`. Use `daz` and `check2` for repeated native captures, `off2` for disabled arm correctives, `linear` for linear skinning and `linearOff` for both changes. Refresh the figure geometry after changing controls.
 - UE `ue_states.json` and `reloaded.json` contain arrays with `key` (full key), `weights` and `bones` (name to component position in Daz axes, cm). The reload also contains `control` for the ordinary skeletal mesh actor. For each key write `ue_<key>.bin` and `control_<key>.bin` from the same LOD 0 body sections in consistent render order, as little-endian float32 XYZ triples in UE component space (cm).
 - The audit checks joint agreement and repeatability. It pairs vertices once in the neutral pose and reports surface errors in mm. Joint checks can pass while the surface still differs.
+
+## Genesis 9 arm correctives and GPU skinning
+
+The optional editor import below adds twelve base arm targets to a **private copy** of a single-LOD mesh with width data. It requires the native vertex order with the Genesis 9 body first. At runtime the component reads the current single-node sequence pose, removes the rest axes and evaluates the arm controls. Six targets per side cover clavicle raise, upper-arm raise, forward motion, the combined raise/forward control and two elbow bends. The input file carries the six bone orientations and the actual morph deltas. There are no pose names, clip times or sampled control values in the driver.
+
+1. Complete the rotation clip setup above. Keep AutoJCM and post-process animation off. Enable **Deformer Graph** in the project and restart the editor. Use a copy of the mesh that has no existing arm correctives.
+2. In Daz Studio, capture the same figure at base resolution in its reference pose, both widths at zero, no posed joints and no world transform. Save a JSON array of 25,182 XYZ triples in cm in the order returned by the figure object's cached geometry. This is the `check2_neutral_0.json` input of the offline audit.
+3. With NumPy and SciPy installed, run `python Test/PrepareArmSet.py "<library>/data/Daz 3D/Genesis 9/Base" <reference.json> <ArmSet.json>`. Keep the output and all geometry captures private. This adapter targets the Genesis 9 Base Correctives package used in the trial. It assumes the same control names, axes, curve keys and enabled base joint correctives.
+4. Save the private project first. In the UE Python console, load the mesh and import the generated JSON using the example below. The importer checks all affected vertex positions before committing the new targets. Reimporting the original FBX can discard these changes.
+
+```python
+import unreal as ue
+from pathlib import Path
+
+mesh = ue.load_asset("/Game/Tests/PrivateFigure")
+payload = Path("D:/Local/ArmSet.json").read_text(encoding="utf-8")
+if not ue.DazArmImport.import_arm_set(mesh, payload):
+    raise RuntimeError("Check width data, native body order, existing targets and reference positions")
+ue.EditorAssetLibrary.save_loaded_asset(mesh)
+```
+
+5. On the actor's skeletal mesh component, enable **Daz Arm Correctives** and override **Mesh Deformer** with `/DeformerGraph/Deformers/DG_DualQuatSkin_Morph_Cloth`. Select `DG_LinearBlendSkin_Morph_Cloth` for the linear control. Changing the graph affects the entire component. Save the test map separately. The live controls are applied to the evaluated morph weights, so inspecting only manual Set Morph Target overrides misses them.
+
+### Verify GPU results
+
+Use `USkinnedMeshComponent::RequestReadbackRenderGeometry` in the editor after the pose settles. Copy the LOD 0 body sections from the async vertex array in render order. The CPU skinning path does not include Deformer Graph output. The test mesh has 27,092 render vertices in these sections.
+
+`python Test/AuditGpu.py <Genesis9.dsf> <original-capture-folder> <gpu-folder>` reuses the Daz inputs above. Supply one `<key>.bin` per frame in UE component-space float32 XYZ, and a `samples.json` array with `key`, `bones` (Daz axes), `widths` and `weights` (all twelve applied morph weights). Prefix keys with `dqJ_`, `dq_`, `lb_` and `lbJ_` in that order. Each mode contains the 42 original states followed by a zero-width reference reset named e.g. `dqJ_reset`. The audit compares each mode to default Daz and to the corresponding Daz control.
+
+Coverage is limited to the sampled key poses, widths from zero to one, and this native skeleton. Intermediate spline values, extreme rotations, other joint correctives, twist-specific shapes, arbitrary ERC expressions, animation graphs, cloth simulation, packaged builds and GPU cost have not been verified.

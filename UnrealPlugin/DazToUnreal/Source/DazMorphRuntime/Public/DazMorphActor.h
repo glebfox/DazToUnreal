@@ -29,6 +29,9 @@ public:
 
     UPROPERTY()
     FDazWidthChannel Shoulders;
+
+    UPROPERTY()
+    TMap<FName, FQuat> ArmBases;
 };
 
 /** Opt-in Genesis 9 width support for the reference pose and skeleton-retargeted clips. */
@@ -38,6 +41,10 @@ class DAZMORPHRUNTIME_API UDazMorphMeshComponent : public USkeletalMeshComponent
     GENERATED_BODY()
 public:
     UDazMorphMeshComponent();
+    virtual void FinalizeBoneTransform() override;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Daz|Shape")
+    bool bDazArmCorrectives = true;
     virtual void RefreshBoneTransforms(FActorComponentTickFunction* TickFunction = nullptr) override;
 
     UFUNCTION(BlueprintCallable, Category="Daz|Shape")

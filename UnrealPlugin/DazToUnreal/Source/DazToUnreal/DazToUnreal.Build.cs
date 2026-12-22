@@ -27,6 +27,9 @@ public class DazToUnreal : ModuleRules
 			new string[]
 			{
 				"DazMorphRuntime",
+                "MeshDescription",
+                "SkeletalMeshDescription",
+                "StaticMeshDescription",
 				"AnimGraph",
 				"BlueprintGraph",
 				"Projects",
