@@ -428,7 +428,7 @@ UMaterialInstanceConstant* FDazToUnrealMaterials::CreateMaterial(const FString C
 			// Apply the properties
 			for (FDUFTextureProperty MaterialProperty : MaterialInstanceProperties)
 			{
-				if (MaterialProperty.Type == TEXT("Texture"))
+				if (MaterialProperty.Type == TEXT("Texture") && !MaterialProperty.Value.IsEmpty())
 				{
 					FSoftObjectPath TextureAssetPath(CharacterTexturesFolder / MaterialProperty.Value);
 					UObject* TextureAsset = TextureAssetPath.TryLoad();

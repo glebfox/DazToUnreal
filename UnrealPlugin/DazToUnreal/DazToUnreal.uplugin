@@ -10,11 +10,12 @@
 	"DocsURL": "https://davidvodhanel.com/",
 	"MarketplaceURL": "com.epicgames.launcher://ue/marketplace/content/070a312bc04c48bcb1a4d193aaddf73e",
 	"SupportURL": "https://github.com/daz3d/DazToUnreal/issues",
-	"EngineVersion": "5.8.0",
+	"EngineVersion": "5.9.0",
 	"CanContainContent": true,
 	"Installed": true,
 	"ForceRebuild": 2,
 	"Modules": [
+		{"Name": "DazMorphRuntime", "Type": "Runtime", "LoadingPhase": "Default"},
 		{
 			"Name": "DazToUnreal",
 			"Type": "Editor",

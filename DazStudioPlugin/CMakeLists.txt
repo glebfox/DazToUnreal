@@ -97,9 +97,10 @@ target_link_libraries(${DZ_PLUGIN_TGT_NAME}
 if(DAZ6)
 	# DS6-only link deps: the SDK allocator import lib + zlib (the DS6 dzcore no
 	# longer re-exports the zlib symbols the FBX SDK needs).
+	set(FBX_ZLIB_LIB "${FBX_SDK_DIR}/lib/${FBX_PLATFORM}/zlib-md.lib" CACHE FILEPATH "FBX SDK zlib library")
 	target_link_libraries(${DZ_PLUGIN_TGT_NAME} PRIVATE
 		dzsdkmemory
-		"${FBX_SDK_DIR}/lib/${FBX_PLATFORM}/zlib-md.lib"
+		"${FBX_ZLIB_LIB}"
 	)
 	# DS6 only loads plugins named dsp_*.dll (bare-named DLLs are skipped pre-load).
 	set_target_properties(${DZ_PLUGIN_TGT_NAME} PROPERTIES OUTPUT_NAME "dsp_daztounreal")
