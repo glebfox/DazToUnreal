@@ -32,9 +32,21 @@ public:
 
     UPROPERTY()
     TMap<FName, FQuat> ArmBases;
+
+    UPROPERTY()
+    FDazWidthChannel Torso;
+
+    UPROPERTY()
+    FDazWidthChannel Legs;
+
+    UPROPERTY()
+    double LegLift = 0.;
+
+    UPROPERTY()
+    TMap<FName, FQuat> BodyBases;
 };
 
-/** Opt-in Genesis 9 width support for the reference pose and skeleton-retargeted clips. */
+/** Opt-in Genesis 9 proportion support for the reference pose and skeleton-retargeted clips. */
 UCLASS(ClassGroup=(Daz), meta=(BlueprintSpawnableComponent))
 class DAZMORPHRUNTIME_API UDazMorphMeshComponent : public USkeletalMeshComponent
 {
@@ -45,6 +57,14 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Daz|Shape")
     bool bDazArmCorrectives = true;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Daz|Shape")
+    bool bDazBodyCorrectives = true;
+
+    /** Returns the additional vertical offset in cm to apply relative to the original placement. */
+    UFUNCTION(BlueprintCallable, Category="Daz|Shape")
+    float SetDazLengths(float TorsoLength, float LegsLength);
+
     virtual void RefreshBoneTransforms(FActorComponentTickFunction* TickFunction = nullptr) override;
 
     UFUNCTION(BlueprintCallable, Category="Daz|Shape")
@@ -54,7 +74,7 @@ private:
     void UpdateWidthPose();
     TWeakObjectPtr<UDazWidthData> AppliedData;
     TWeakPtr<FSkelMeshRefPoseOverride> AppliedPose;
-    FVector2f AppliedWeights = FVector2f::ZeroVector;
+    FVector4f AppliedWeights{0, 0, 0, 0};
 };
 
 /** Set the imported mesh, then adjust the two shape controls in Details. */

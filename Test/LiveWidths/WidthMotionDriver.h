@@ -25,7 +25,11 @@ public:
     UFUNCTION(BlueprintCallable, Category="Test")
     void RestartTrack(bool bPlay);
 
+    UPROPERTY(EditAnywhere, Category="Test")
+    bool bLengths = false;
+
 private:
+    FVector InitialLocation = FVector::ZeroVector;
     bool bRunning = true;
     double Seconds = 0.;
 };

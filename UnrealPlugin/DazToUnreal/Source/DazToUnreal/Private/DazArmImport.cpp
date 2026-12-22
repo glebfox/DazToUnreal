@@ -5,19 +5,19 @@
 #include "SkeletalMeshAttributes.h"
 #include "Serialization/JsonSerializer.h"
 
-bool UDazArmImport::ImportArmSet(USkeletalMesh* Mesh, const FString& ArmJson)
+static bool ImportSet(USkeletalMesh* Mesh, const FString& ShapeJson, bool bLower)
 {
     if (!Mesh || Mesh->GetLODNum() != 1)
         return false;
     UDazWidthData* Data = Mesh->GetAssetUserData<UDazWidthData>();
     FMeshDescription* Source = Mesh->GetMeshDescription(0);
     TSharedPtr<FJsonObject> Root;
-    if (!Data || !Source || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(ArmJson), Root) || !Root)
+    if (!Data || !Source || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(ShapeJson), Root) || !Root)
         return false;
     const TSharedPtr<FJsonObject>* Bases;
     const TSharedPtr<FJsonObject>* Targets;
-    if (!Root->TryGetObjectField(TEXT("bases"), Bases) || (*Bases)->Values.Num() != 6 ||
-        !Root->TryGetObjectField(TEXT("targets"), Targets) || (*Targets)->Values.Num() != 12)
+    if (!Root->TryGetObjectField(TEXT("bases"), Bases) || (*Bases)->Values.Num() != (bLower ? 12 : 6) ||
+        !Root->TryGetObjectField(TEXT("targets"), Targets) || (*Targets)->Values.Num() != (bLower ? 37 : 12))
         return false;
 
     TSet<FName> Bones = { TEXT("l_shoulder"), TEXT("r_shoulder"), TEXT("l_upperarm"),
@@ -30,6 +30,62 @@ bool UDazArmImport::ImportArmSet(USkeletalMesh* Mesh, const FString& ArmJson)
         TEXT("body_cbs_forearm_y75n_l"), TEXT("body_cbs_forearm_y75p_r"),
         TEXT("body_cbs_forearm_y135n_l"), TEXT("body_cbs_forearm_y135p_r")
     };
+    if (bLower)
+    {
+        Bones = {
+            TEXT("pelvis"),
+            TEXT("l_thigh"),
+            TEXT("l_shin"),
+            TEXT("l_foot"),
+            TEXT("l_toes"),
+            TEXT("r_thigh"),
+            TEXT("r_shin"),
+            TEXT("r_foot"),
+            TEXT("r_toes"),
+            TEXT("spine1"),
+            TEXT("spine2"),
+            TEXT("spine3")
+        };
+        Expected = {
+            TEXT("body_bs_ProportionLegsLength"),
+            TEXT("body_bs_ProportionTorsoLength"),
+            TEXT("body_cbs_foot_x45n_l"),
+            TEXT("body_cbs_foot_x45n_r"),
+            TEXT("body_cbs_foot_x65p_l"),
+            TEXT("body_cbs_foot_x65p_r"),
+            TEXT("body_cbs_foot_z45n_l"),
+            TEXT("body_cbs_foot_z45p_r"),
+            TEXT("body_cbs_pelvis_x25n"),
+            TEXT("body_cbs_pelvis_x25p"),
+            TEXT("body_cbs_shin_x155p_l"),
+            TEXT("body_cbs_shin_x155p_r"),
+            TEXT("body_cbs_shin_x90p_l"),
+            TEXT("body_cbs_shin_x90p_r"),
+            TEXT("body_cbs_spine1_x35p"),
+            TEXT("body_cbs_spine1_z15n_l"),
+            TEXT("body_cbs_spine1_z15p_r"),
+            TEXT("body_cbs_spine2_x40p"),
+            TEXT("body_cbs_spine2_z24n_l"),
+            TEXT("body_cbs_spine2_z24p_r"),
+            TEXT("body_cbs_spine3_x35p"),
+            TEXT("body_cbs_spine3_z20n_l"),
+            TEXT("body_cbs_spine3_z20p_r"),
+            TEXT("body_cbs_thigh_x115n_l"),
+            TEXT("body_cbs_thigh_x115n_r"),
+            TEXT("body_cbs_thigh_x115n_z90n_r"),
+            TEXT("body_cbs_thigh_x115n_z90p_l"),
+            TEXT("body_cbs_thigh_x35p_l"),
+            TEXT("body_cbs_thigh_x35p_r"),
+            TEXT("body_cbs_thigh_x90n_l"),
+            TEXT("body_cbs_thigh_x90n_r"),
+            TEXT("body_cbs_thigh_z90n_r"),
+            TEXT("body_cbs_thigh_z90p_l"),
+            TEXT("body_cbs_toes_x40p_l"),
+            TEXT("body_cbs_toes_x40p_r"),
+            TEXT("body_cbs_toes_x60n_l"),
+            TEXT("body_cbs_toes_x60n_r")
+        };
+    }
     auto IsNumeric = [](const TArray<TSharedPtr<FJsonValue>>& Array, int32 Count)
     {
         if (Array.Num() != Count)
@@ -51,6 +107,50 @@ bool UDazArmImport::ImportArmSet(USkeletalMesh* Mesh, const FString& ArmJson)
             return false;
         Axes.Add(Bone, Q);
     }
+    double Lift = 0.;
+    FDazWidthChannel Torso, Legs;
+    if (bLower)
+    {
+        const auto& Ref = Mesh->GetRefSkeleton();
+        TArray<FTransform> Rest = Ref.GetRawRefBonePose();
+        for (int32 I = 1; I < Rest.Num(); ++I)
+            Rest[I] *= Rest[Ref.GetRawParentIndex(I)];
+
+        auto ReadChannel = [&](const TCHAR* Key, FName Morph, FDazWidthChannel& Channel)
+        {
+            const TSharedPtr<FJsonObject>* Object;
+            if (!Root->TryGetObjectField(Key, Object) || (*Object)->Values.IsEmpty())
+                return false;
+            TArray<FVector> Offsets;
+            Offsets.Init(FVector::ZeroVector, Rest.Num());
+            for (const auto& Pair : (*Object)->Values)
+            {
+                const FName Bone(*Pair.Key);
+                const int32 Index = Ref.FindRawBoneIndex(Bone);
+                const auto& V = Pair.Value->AsArray();
+                if (Index == INDEX_NONE || !IsNumeric(V, 3))
+                    return false;
+                Offsets[Index] = FVector(V[0]->AsNumber(), V[1]->AsNumber(), V[2]->AsNumber());
+            }
+            // DSF center points are absolute. Unlisted children may still need
+            // a local correction to cancel the displacement of their parent.
+            Channel.Morph = Morph;
+            for (int32 I = 0; I < Rest.Num(); ++I)
+            {
+                const int32 Parent = Ref.GetRawParentIndex(I);
+                const FVector Local = Parent == INDEX_NONE ? Offsets[I] :
+                    Rest[Parent].InverseTransformVector(Offsets[I] - Offsets[Parent]);
+                if (!Local.IsNearlyZero(1.e-9))
+                    Channel.LocalOffsets.Add(Ref.GetBoneName(I), Local);
+            }
+            return !Channel.LocalOffsets.IsEmpty();
+        };
+        if (!Root->TryGetNumberField(TEXT("lift"), Lift) || !FMath::IsFinite(Lift) ||
+            !ReadChannel(TEXT("Torso"), TEXT("body_bs_ProportionTorsoLength"), Torso) ||
+            !ReadChannel(TEXT("Legs"), TEXT("body_bs_ProportionLegsLength"), Legs))
+            return false;
+    }
+
     // Stage edits on a copy so a failed position check leaves no partial targets.
     FMeshDescription Edited(*Source);
     FSkeletalMeshAttributes Attributes(Edited);
@@ -90,8 +190,26 @@ bool UDazArmImport::ImportArmSet(USkeletalMesh* Mesh, const FString& ArmJson)
         *Source = MoveTemp(Original);
         return false;
     }
-    Data->ArmBases = MoveTemp(Axes);
+    if (bLower)
+    {
+        Data->BodyBases = MoveTemp(Axes);
+        Data->LegLift = Lift;
+        Data->Torso = MoveTemp(Torso);
+        Data->Legs = MoveTemp(Legs);
+    }
+    else
+        Data->ArmBases = MoveTemp(Axes);
     Mesh->PostEditChange();
     Mesh->MarkPackageDirty();
     return true;
+}
+
+bool UDazArmImport::ImportArmSet(USkeletalMesh* Mesh, const FString& ArmJson)
+{
+    return ImportSet(Mesh, ArmJson, false);
+}
+
+bool UDazArmImport::ImportLowerSet(USkeletalMesh* Mesh, const FString& ShapeJson)
+{
+    return ImportSet(Mesh, ShapeJson, true);
 }

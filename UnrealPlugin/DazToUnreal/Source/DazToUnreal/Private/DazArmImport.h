@@ -12,4 +12,8 @@ public:
     /** Apply a pre-matched Genesis 9 arm set to a private, single-LOD mesh. */
     UFUNCTION(BlueprintCallable, Category="Daz|Shape")
     static bool ImportArmSet(USkeletalMesh* Mesh, const FString& ArmJson);
+
+    /** Add matched Genesis 9 length channels and lower-body correctives. */
+    UFUNCTION(BlueprintCallable, Category="Daz|Shape")
+    static bool ImportLowerSet(USkeletalMesh* Mesh, const FString& ShapeJson);
 };

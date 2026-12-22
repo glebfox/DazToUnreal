@@ -11,6 +11,8 @@ void AWidthMotionDriver::BeginPlay()
 {
     Super::BeginPlay();
     if (IsValid(Target))
+        InitialLocation = Target->GetActorLocation();
+    if (IsValid(Target))
         Target->GetSkeletalMeshComponent()->AddTickPrerequisiteActor(this);
 }
 
@@ -34,5 +36,10 @@ void AWidthMotionDriver::Tick(float DeltaSeconds)
     const int32 Index = FMath::Clamp(FMath::FloorToInt(Frame), 0, 179);
     const FVector2D Width = FMath::Lerp(Samples[Index], Samples[Index + 1], Frame - Index);
     if (auto* Mesh = Cast<UDazMorphMeshComponent>(Target->GetSkeletalMeshComponent()))
-        Mesh->SetDazWidths(Width.X, Width.Y);
+    {
+        if (bLengths)
+            Target->SetActorLocation(InitialLocation + FVector(0, 0, Mesh->SetDazLengths(Width.X, Width.Y)));
+        else
+            Mesh->SetDazWidths(Width.X, Width.Y);
+    }
 }

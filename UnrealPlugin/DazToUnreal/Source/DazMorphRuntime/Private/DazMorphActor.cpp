@@ -29,6 +29,16 @@ void UDazMorphMeshComponent::SetDazWidths(float ChestWidth, float ShoulderWidth)
     }
 }
 
+float UDazMorphMeshComponent::SetDazLengths(float TorsoLength, float LegsLength)
+{
+    const UDazWidthData* Data = GetWidthData(GetSkeletalMeshAsset());
+    if (!Data || Data->Torso.Morph.IsNone() || Data->Legs.Morph.IsNone())
+        return 0.f;
+    SetMorphTarget(Data->Torso.Morph, TorsoLength);
+    SetMorphTarget(Data->Legs.Morph, LegsLength);
+    return static_cast<float>(Data->LegLift * LegsLength);
+}
+
 static bool UsesWidthTranslations(UAnimSingleNodeInstance* Instance, USkeletalMesh* Mesh,
     const UDazWidthData& Data)
 {
@@ -43,8 +53,8 @@ static bool UsesWidthTranslations(UAnimSingleNodeInstance* Instance, USkeletalMe
         return false;
 
     // Absolute animation tracks would replace the adjusted reference translations.
-    // Relative pectoral tracks add clavicle-driven motion to the width-adjusted rest pose.
-    for (const FDazWidthChannel* Channel : { &Data.Chest, &Data.Shoulders })
+    // Relative tracks add hip motion and clavicle-driven pectoral motion to the adjusted pose.
+    for (const FDazWidthChannel* Channel : { &Data.Chest, &Data.Shoulders, &Data.Torso, &Data.Legs })
     {
         for (const auto& Offset : Channel->LocalOffsets)
         {
@@ -52,9 +62,10 @@ static bool UsesWidthTranslations(UAnimSingleNodeInstance* Instance, USkeletalMe
             if (Index == INDEX_NONE)
                 return false;
             const auto Mode = Skeleton->GetBoneTranslationRetargetingMode(Index);
-            const bool bPectoral = Offset.Key == TEXT("l_pectoral") || Offset.Key == TEXT("r_pectoral");
+            const bool bRelativeTrack = Offset.Key == TEXT("hip") ||
+                Offset.Key == TEXT("l_pectoral") || Offset.Key == TEXT("r_pectoral");
             if (Mode != EBoneTranslationRetargetingMode::Skeleton &&
-                !(bPectoral && Mode == EBoneTranslationRetargetingMode::AnimationRelative))
+                !(bRelativeTrack && Mode == EBoneTranslationRetargetingMode::AnimationRelative))
                 return false;
         }
     }
@@ -73,10 +84,17 @@ void UDazMorphMeshComponent::UpdateWidthPose()
     // change the inverse bind pose without a matching evaluated pose.
     UAnimSingleNodeInstance* SingleNode = GetSingleNodeInstance();
     const bool bSupported = Data && !GetPostProcessInstance() && UsesWidthTranslations(SingleNode, Mesh, *Data);
-    const FVector2f Weights = bSupported
-        ? FVector2f(GetMorphTarget(Data->Chest.Morph), GetMorphTarget(Data->Shoulders.Morph))
-        : FVector2f::ZeroVector;
-    if (Weights == FVector2f::ZeroVector)
+    FVector4f Weights(0, 0, 0, 0);
+    if (bSupported)
+    {
+        Weights.X = GetMorphTarget(Data->Chest.Morph);
+        Weights.Y = GetMorphTarget(Data->Shoulders.Morph);
+        if (!Data->Torso.Morph.IsNone())
+            Weights.Z = GetMorphTarget(Data->Torso.Morph);
+        if (!Data->Legs.Morph.IsNone())
+            Weights.W = GetMorphTarget(Data->Legs.Morph);
+    }
+    if (Weights == FVector4f(0, 0, 0, 0))
     {
         if (Current)
             ClearRefPoseOverride();
@@ -104,6 +122,8 @@ void UDazMorphMeshComponent::UpdateWidthPose()
     };
     Apply(Data->Chest, Weights.X);
     Apply(Data->Shoulders, Weights.Y);
+    Apply(Data->Torso, Weights.Z);
+    Apply(Data->Legs, Weights.W);
     SetRefPoseOverride(Pose);
     AppliedData = Data;
     AppliedWeights = Weights;
