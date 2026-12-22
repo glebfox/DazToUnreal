@@ -72,4 +72,19 @@ Use `USkinnedMeshComponent::RequestReadbackRenderGeometry` in the editor after t
 
 `python Test/AuditGpu.py <Genesis9.dsf> <original-capture-folder> <gpu-folder>` reuses the Daz inputs above. Supply one `<key>.bin` per frame in UE component-space float32 XYZ, and a `samples.json` array with `key`, `bones` (Daz axes), `widths` and `weights` (all twelve applied morph weights). Prefix keys with `dqJ_`, `dq_`, `lb_` and `lbJ_` in that order. Each mode contains the 42 original states followed by a zero-width reference reset named e.g. `dqJ_reset`. The audit compares each mode to default Daz and to the corresponding Daz control.
 
-Coverage is limited to the sampled key poses, widths from zero to one, and this native skeleton. Intermediate spline values, extreme rotations, other joint correctives, twist-specific shapes, arbitrary ERC expressions, animation graphs, cloth simulation, packaged builds and GPU cost have not been verified.
+Coverage is limited to the sampled key poses, widths from zero to one, and this native skeleton. The continuous trial below checks intermediate values for these transitions. Extreme rotations, other joint correctives, twist-specific shapes, arbitrary ERC expressions, animation graphs, cloth simulation, packaged builds and GPU cost have not been verified.
+
+### Continuous motion at 30 Hz
+
+For the continuous test set the Daz controls to linear key interpolation at 0, 1, 2, 3, 4, 5 and 6 seconds. Use rest, elbow bend, raise, forward, twist, combined and rest in that order. Keep the elbow response separate from the control interpolation. The first 75° elbow corrective is a two-key TCB curve with zero endpoint slopes. At 45° it should produce 0.648. The second corrective still uses the uneven key spacing of its three-key curve.
+
+The seven source rotations alone let Unreal interpolate in a different rotation space from the Daz controls. Sample Daz world rotations at 30 Hz at zero widths. Bake the 181 samples into one 180-frame local rotation sequence at 30 fps. Keep the original local reference translations and scale. Do not key the widths, target positions or measured JCM weights. Reuse this sequence at all seven widths. This step belongs to the test fixture. The bridge does not automatically resample arbitrary animation imports.
+
+Run Play with `-UseFixedTimeStep -FPS=30`. Stop once at the beginning of each pass, set the widths and allow the component to settle. Start non-looping playback and record all frames through the final rest key. When requesting GPU readback in a Slate post-tick callback, queue the next frame before the world advances. Name the callback output using the requested frame. Check the sequence position against frame / 30 on every tick. Slate callback wall time can differ from simulated time.
+
+Run `python Test/AuditMotion.py <capture-folder> fixed` with NumPy and SciPy. Use `--report-only` for the sparse control. Supply these private files in the original width order.
+
+- `refs_<width>.json` holds 181 Daz records with frame index `f`, width index `wi`, two weights `w`, joint positions `j` in Daz axes and active corrective weights `c` by name. `arm_<width>_<frame>.json` contains Daz positions in cm in the sorted vertex order returned by `CompareArmPoses.arm_indices`.
+- `<label>/<width>/samples.json` holds corresponding UE records with `f`, `w`, `j`, all twelve weights `c` and clip time in seconds in `time`. Each `<label>/<width>/<frame>.bin` has the same GPU layout as the static test.
+
+The audit checks one fixed vertex mapping across widths, joint positions, evaluated weights, surface distances and the difference between successive 3D displacement vectors. The regression limits are specific to this capture. Intermediate times between 30 Hz samples and playback at other tick rates remain untested.

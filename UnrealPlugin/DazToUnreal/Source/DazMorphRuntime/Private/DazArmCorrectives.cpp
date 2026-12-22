@@ -61,6 +61,9 @@ void UDazMorphMeshComponent::FinalizeBoneTransform()
         const float Raise = DazUnit(Sign * FMath::RadiansToDegrees(FMath::Atan2(X[1].Y, X[1].X)) / 90.);
         const float Forward = DazUnit(Sign * FMath::RadiansToDegrees(FMath::Asin(X[1].Z)) / 110.);
         const double Bend = Sign * FMath::RadiansToDegrees(FMath::Atan2(X[2].Z, X[2].X));
+        // Both keys on the 75 degree TCB curve have zero endpoint slopes.
+        const float S = DazUnit(Bend / 75.);
+        const float Early = S * S * (3.f - 2.f * S);
         // The middle tangent of the 135 degree TCB curve uses unequal key spacing.
         const float T = DazUnit((Bend - 75.) / 60.);
         const float Tangent = 60.f / (Left ? 135.5f : 135.f);
@@ -69,7 +72,7 @@ void UDazMorphMeshComponent::FinalizeBoneTransform()
         Curves.Add(Left ? TEXT("body_cbs_upperarm_z90p_l") : TEXT("body_cbs_upperarm_z90n_r"), Raise);
         Curves.Add(Left ? TEXT("body_cbs_upperarm_y110n_l") : TEXT("body_cbs_upperarm_y110p_r"), Forward);
         Curves.Add(Left ? TEXT("body_cbs_upperarm_y110n_z90p_l") : TEXT("body_cbs_upperarm_y110p_z90n_r"), Forward * Raise);
-        Curves.Add(Left ? TEXT("body_cbs_forearm_y75n_l") : TEXT("body_cbs_forearm_y75p_r"), DazUnit(Bend / 75.));
+        Curves.Add(Left ? TEXT("body_cbs_forearm_y75n_l") : TEXT("body_cbs_forearm_y75p_r"), Early);
         Curves.Add(Left ? TEXT("body_cbs_forearm_y135n_l") : TEXT("body_cbs_forearm_y135p_r"), Deep);
     }
     FAnimationRuntime::AppendActiveMorphTargets(Mesh, Curves, ActiveMorphTargets, MorphTargetWeights);
