@@ -42,14 +42,19 @@ static bool UsesWidthTranslations(UAnimSingleNodeInstance* Instance, USkeletalMe
     if (!Clip || !Skeleton || Clip->GetSkeleton() != Skeleton || Clip->IsValidAdditive())
         return false;
 
-    // Animated translations would replace the adjusted reference translations.
-    // Only opt into clips on a skeleton configured to use its rest translations.
+    // Absolute animation tracks would replace the adjusted reference translations.
+    // Relative pectoral tracks add clavicle-driven motion to the width-adjusted rest pose.
     for (const FDazWidthChannel* Channel : { &Data.Chest, &Data.Shoulders })
     {
         for (const auto& Offset : Channel->LocalOffsets)
         {
             const int32 Index = Skeleton->GetReferenceSkeleton().FindBoneIndex(Offset.Key);
-            if (Index == INDEX_NONE || Skeleton->GetBoneTranslationRetargetingMode(Index) != EBoneTranslationRetargetingMode::Skeleton)
+            if (Index == INDEX_NONE)
+                return false;
+            const auto Mode = Skeleton->GetBoneTranslationRetargetingMode(Index);
+            const bool bPectoral = Offset.Key == TEXT("l_pectoral") || Offset.Key == TEXT("r_pectoral");
+            if (Mode != EBoneTranslationRetargetingMode::Skeleton &&
+                !(bPectoral && Mode == EBoneTranslationRetargetingMode::AnimationRelative))
                 return false;
         }
     }
