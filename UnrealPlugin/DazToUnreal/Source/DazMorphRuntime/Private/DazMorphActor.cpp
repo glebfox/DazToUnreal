@@ -2,6 +2,8 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
 #include "Modules/ModuleManager.h"
 
 IMPLEMENT_MODULE(FDefaultModuleImpl, DazMorphRuntime)
@@ -27,6 +29,33 @@ void UDazMorphMeshComponent::SetDazWidths(float ChestWidth, float ShoulderWidth)
     }
 }
 
+static bool UsesWidthTranslations(UAnimSingleNodeInstance* Instance, USkeletalMesh* Mesh,
+    const UDazWidthData& Data)
+{
+    if (!Instance)
+        return false;
+    if (!Instance->GetCurrentAsset())
+        return true;
+
+    const UAnimSequence* Clip = Cast<UAnimSequence>(Instance->GetCurrentAsset());
+    const USkeleton* Skeleton = Mesh->GetSkeleton();
+    if (!Clip || !Skeleton || Clip->GetSkeleton() != Skeleton || Clip->IsValidAdditive())
+        return false;
+
+    // Animated translations would replace the adjusted reference translations.
+    // Only opt into clips on a skeleton configured to use its rest translations.
+    for (const FDazWidthChannel* Channel : { &Data.Chest, &Data.Shoulders })
+    {
+        for (const auto& Offset : Channel->LocalOffsets)
+        {
+            const int32 Index = Skeleton->GetReferenceSkeleton().FindBoneIndex(Offset.Key);
+            if (Index == INDEX_NONE || Skeleton->GetBoneTranslationRetargetingMode(Index) != EBoneTranslationRetargetingMode::Skeleton)
+                return false;
+        }
+    }
+    return true;
+}
+
 void UDazMorphMeshComponent::UpdateWidthPose()
 {
     USkeletalMesh* Mesh = GetSkeletalMeshAsset();
@@ -38,7 +67,7 @@ void UDazMorphMeshComponent::UpdateWidthPose()
     // A clip or animation graph may supply its own local translations. Do not
     // change the inverse bind pose without a matching evaluated pose.
     UAnimSingleNodeInstance* SingleNode = GetSingleNodeInstance();
-    const bool bSupported = Data && SingleNode && !SingleNode->GetCurrentAsset() && !GetPostProcessInstance();
+    const bool bSupported = Data && !GetPostProcessInstance() && UsesWidthTranslations(SingleNode, Mesh, *Data);
     const FVector2f Weights = bSupported
         ? FVector2f(GetMorphTarget(Data->Chest.Morph), GetMorphTarget(Data->Shoulders.Morph))
         : FVector2f::ZeroVector;

@@ -31,7 +31,7 @@ public:
     FDazWidthChannel Shoulders;
 };
 
-/** Opt-in Genesis 9 width support for the single-node reference pose. */
+/** Opt-in Genesis 9 width support for the reference pose and skeleton-retargeted clips. */
 UCLASS(ClassGroup=(Daz), meta=(BlueprintSpawnableComponent))
 class DAZMORPHRUNTIME_API UDazMorphMeshComponent : public USkeletalMeshComponent
 {
