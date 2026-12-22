@@ -34,6 +34,9 @@ public:
     TMap<FName, FQuat> ArmBases;
 
     UPROPERTY()
+    bool bHasLoweredArms = false;
+
+    UPROPERTY()
     FDazWidthChannel Torso;
 
     UPROPERTY()
@@ -70,7 +73,14 @@ public:
     UFUNCTION(BlueprintCallable, Category="Daz|Shape")
     void SetDazWidths(float ChestWidth, float ShoulderWidth);
 
+    /** Component-space ankle goals in cm. Support weights of zero release the corresponding leg. */
+    UFUNCTION(BlueprintCallable, Category="Daz|Shape")
+    void SetDazFootGoals(FVector Left, FVector Right, FVector2D Support);
+
 private:
+    void ApplyDazFootGoals();
+    FVector FootGoals[2] = { FVector::ZeroVector, FVector::ZeroVector };
+    FVector2D FootSupport = FVector2D::ZeroVector;
     void UpdateWidthPose();
     TWeakObjectPtr<UDazWidthData> AppliedData;
     TWeakPtr<FSkelMeshRefPoseOverride> AppliedPose;

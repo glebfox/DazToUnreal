@@ -1,0 +1,76 @@
+(function(){
+ var out=__OUTPUT__;
+ function note(s){print('JOI WALK '+s);}
+ function save(n,x){var f=new DzFile(out+n+".json");if(!f.open(DzFile.WriteOnly))throw new Error('Write '+n); f.write(JSON.stringify(x));f.close();}
+ try{
+ if(Scene.getNumNodes()!=0) throw new Error('Need empty scene');
+ if(!App.getContentMgr().openFile(__SCENE__,true)) throw new Error('Cannot open preset');
+ processEvents();
+ var fig=Scene.findNodeByLabel(__FIGURE__);
+ if(!fig)throw new Error("Missing figure");
+ var obj=fig.getObject(),shape=obj.getCurrentShape();
+ var res=shape.findProperty('lodlevel') || shape.findPropertyByLabel('Resolution Level');
+ res.setValue(0);
+ function refresh(){Scene.update();processEvents();Scene.update();}
+ refresh();
+ function control(key){var p=fig.findProperty(key); if(p)return p;
+ var mod=obj.findModifier(key); if(!mod)throw new Error("No modifier "+key); return mod.getValueControl();}
+ function xyz(p){return [p.x,p.y,p.z];}
+ function quat(q){return [q.x,q.y,q.z,q.w];}
+ function rot(b){return [b.getXRotControl(),b.getYRotControl(),b.getZRotControl()];}
+ var bones=fig.getAllBones();
+ note("bones "+bones.length+" verts "+obj.getCachedGeom().getNumVertices());
+ var plan=__PLAN__;
+ var frames=[],keys=plan.keys;
+ for(var fi=0;fi<=180;fi++)frames.push(fi);
+ function frame(f){return 160*f;}
+ var range=new DzTimeRange(0,28800);Scene.setTimeStep(160);Scene.setAnimRange(range);Scene.setPlayRange(range);
+ var channels=[];
+ for(var i=0;i<keys.length;i++){
+    var row=keys[i],ch=rot(fig.findBone(row[0]))[row[1]];channels.push(ch);
+    if(row.length!=frames.length+2)throw new Error('row '+i);
+    for(var k=0;k<frames.length;k++)ch.setValue(frame(frames[k]),row[k+2],0);
+ }
+ var torso=control("body_bs_ProportionTorsoLength"),legs=control("body_bs_ProportionLegsLength");
+ var js=[],names=plan.joints,ms=[],mn=[];
+ for(var i=0;i<names.length;i++){js.push(fig.findBone(names[i]));if(!js[i])throw new Error(names[i]);}
+ for(var i=0;i<obj.getNumModifiers();i++){
+    var mod=obj.getModifier(i);
+    if(!/^body_cbs_/.test(mod.name)||!mod.getValueControl)continue;
+    ms.push(mod.getValueControl());mn.push(mod.name);
+ }
+ var hip=js[0],rootControls=[hip.getXPosControl(),hip.getYPosControl(),hip.getZPosControl()];
+ var path=plan.path;
+ for(var f=0;f<=180;f++)for(var j=0;j<3;j++)rootControls[j].setValue(frame(f),path[f][j],0);
+ save('motion',{path:path,keys:keys,frames:frames});
+ note("travel "+path[180]);
+ function profile(wi){
+   Scene.setTime(frame(0));
+   for(var k=0;k<=180;k++){
+    torso.setValue(frame(k),plan.tracks[wi][k][0],0);
+    legs.setValue(frame(k),plan.tracks[wi][k][1],0);
+   }refresh();
+ }
+ for(var wi=0;wi<plan.tracks.length;wi++){
+    profile(wi);var samples=[];
+    for(var f=0;f<=180;f++){
+       Scene.setTime(frame(f));Scene.update();fig.finalize();Scene.update();
+       if(f%10==0)processEvents();
+       var sample={wi:wi,f:f,w:[torso.getValue(),legs.getValue()],j:{},c:{},angles:[]};
+       for(var ww=0;ww<2;ww++)if(Math.abs(sample.w[ww]-plan.tracks[wi][f][ww])>.000001)throw new Error('weight drift '+wi+' '+f);
+       for(var i=0;i<channels.length;i++)sample.angles.push(channels[i].getValue());
+       if(!wi){sample.q={};for(var i=0;i<bones.length;i++)sample.q[bones[i].name]=quat(bones[i].getWSRot());}
+       for(var i=0;i<js.length;i++)sample.j[names[i]]=xyz(js[i].getWSPos());
+       for(var i=0;i<ms.length;i++){var val=ms[i].getValue();if(Math.abs(val)>.000001)sample.c[mn[i]]=val;}
+       var geo=obj.getCachedGeom(),a=[];
+       if(geo.getNumVertices()!=25182)throw new Error('Bad geometry');
+       for(var i=0;i<plan.indices.length;i++)a.push(xyz(geo.getVertex(plan.indices[i])));
+       save('body_'+wi+'_'+f,a);samples.push(sample);
+       if(f%30==0)note('FRAME '+wi+' '+f+' '+sample.w+' '+sample.j.hip);
+    }
+    save('refs_'+wi,samples);
+ }
+ profile(2);note('SAVE '+Scene.saveScene(out+'Walk.duf'));
+ note('COMPLETE');
+ }catch(e){note("ERROR "+e+" line "+e.lineNumber);}
+})();

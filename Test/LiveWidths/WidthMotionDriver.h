@@ -28,6 +28,16 @@ public:
     UPROPERTY(EditAnywhere, Category="Test")
     bool bLengths = false;
 
+    /** Unlifted component XYZ at unit scale, plus support weight. */
+    UPROPERTY(EditAnywhere, Category="Test")
+    TArray<FVector4> LeftGoals;
+
+    UPROPERTY(EditAnywhere, Category="Test")
+    TArray<FVector4> RightGoals;
+
+    UPROPERTY(EditAnywhere, Category="Test")
+    FVector2D AnkleHeightPerUnit = FVector2D::ZeroVector;
+
 private:
     FVector InitialLocation = FVector::ZeroVector;
     bool bRunning = true;

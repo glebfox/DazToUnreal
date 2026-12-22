@@ -44,8 +44,16 @@ static void AddArmCurves(const TArray<FTransform>& Pose, const FReferenceSkeleto
         }
         // Genesis 9 shoulder and upper arm use XYZ, the forearm uses XZY.
         const float Clavicle = DazUnit(Sign * FMath::RadiansToDegrees(FMath::Atan2(X[0].Y, X[0].X)) / 55.);
-        const float Raise = DazUnit(Sign * FMath::RadiansToDegrees(FMath::Atan2(X[1].Y, X[1].X)) / 90.);
+        const double Elevation = Sign * FMath::RadiansToDegrees(FMath::Atan2(X[1].Y, X[1].X));
+        const float Raise = DazUnit(Elevation / 90.);
         const float Forward = DazUnit(Sign * FMath::RadiansToDegrees(FMath::Asin(X[1].Z)) / 110.);
+        if (Data->bHasLoweredArms)
+        {
+            const float Lower = DazUnit(-Elevation / 40.);
+            Curves.Add(Left ? TEXT("body_cbs_upperarm_z40n_l") : TEXT("body_cbs_upperarm_z40p_r"), Lower);
+            Curves.Add(Left ? TEXT("body_cbs_upperarm_y110n_z40n_l") : TEXT("body_cbs_upperarm_y110p_z40p_r"),
+                Forward * Lower);
+        }
         const double Bend = Sign * FMath::RadiansToDegrees(FMath::Atan2(X[2].Z, X[2].X));
         // Both keys on the 75 degree TCB curve have zero endpoint slopes.
         const float S = DazUnit(Bend / 75.);
@@ -131,6 +139,8 @@ static void AddBodyCurves(const TArray<FTransform>& Pose, const FReferenceSkelet
 
 void UDazMorphMeshComponent::FinalizeBoneTransform()
 {
+    if (bNeedToFlipSpaceBaseBuffers && !FootSupport.IsZero())
+        ApplyDazFootGoals();
     Super::FinalizeBoneTransform();
     USkeletalMesh* Mesh = GetSkeletalMeshAsset();
     if (!Mesh || !IsRegistered() || GetPostProcessInstance())

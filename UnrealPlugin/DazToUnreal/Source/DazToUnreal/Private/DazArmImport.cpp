@@ -5,7 +5,7 @@
 #include "SkeletalMeshAttributes.h"
 #include "Serialization/JsonSerializer.h"
 
-static bool ImportSet(USkeletalMesh* Mesh, const FString& ShapeJson, bool bLower)
+static bool ImportSet(USkeletalMesh* Mesh, const FString& ShapeJson, bool bLower, bool bLoweredArms = false)
 {
     if (!Mesh || Mesh->GetLODNum() != 1)
         return false;
@@ -17,7 +17,7 @@ static bool ImportSet(USkeletalMesh* Mesh, const FString& ShapeJson, bool bLower
     const TSharedPtr<FJsonObject>* Bases;
     const TSharedPtr<FJsonObject>* Targets;
     if (!Root->TryGetObjectField(TEXT("bases"), Bases) || (*Bases)->Values.Num() != (bLower ? 12 : 6) ||
-        !Root->TryGetObjectField(TEXT("targets"), Targets) || (*Targets)->Values.Num() != (bLower ? 37 : 12))
+        !Root->TryGetObjectField(TEXT("targets"), Targets) || (*Targets)->Values.Num() != (bLower ? 37 : (bLoweredArms ? 4 : 12)))
         return false;
 
     TSet<FName> Bones = { TEXT("l_shoulder"), TEXT("r_shoulder"), TEXT("l_upperarm"),
@@ -86,6 +86,15 @@ static bool ImportSet(USkeletalMesh* Mesh, const FString& ShapeJson, bool bLower
             TEXT("body_cbs_toes_x60n_r")
         };
     }
+    if (bLoweredArms)
+    {
+        if (Data->ArmBases.Num() != 6)
+            return false;
+        Expected = {
+            TEXT("body_cbs_upperarm_z40n_l"), TEXT("body_cbs_upperarm_z40p_r"),
+            TEXT("body_cbs_upperarm_y110n_z40n_l"), TEXT("body_cbs_upperarm_y110p_z40p_r")
+        };
+    }
     auto IsNumeric = [](const TArray<TSharedPtr<FJsonValue>>& Array, int32 Count)
     {
         if (Array.Num() != Count)
@@ -105,6 +114,12 @@ static bool ImportSet(USkeletalMesh* Mesh, const FString& ShapeJson, bool bLower
         const FQuat Q(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber(), A[3]->AsNumber());
         if (!Q.IsNormalized() || Q.ContainsNaN())
             return false;
+        if (bLoweredArms)
+        {
+            const FQuat* Existing = Data->ArmBases.Find(Bone);
+            if (!Existing || !Existing->Equals(Q, 1.e-6))
+                return false;
+        }
         Axes.Add(Bone, Q);
     }
     double Lift = 0.;
@@ -197,6 +212,8 @@ static bool ImportSet(USkeletalMesh* Mesh, const FString& ShapeJson, bool bLower
         Data->Torso = MoveTemp(Torso);
         Data->Legs = MoveTemp(Legs);
     }
+    else if (bLoweredArms)
+        Data->bHasLoweredArms = true;
     else
         Data->ArmBases = MoveTemp(Axes);
     Mesh->PostEditChange();
@@ -212,4 +229,9 @@ bool UDazArmImport::ImportArmSet(USkeletalMesh* Mesh, const FString& ArmJson)
 bool UDazArmImport::ImportLowerSet(USkeletalMesh* Mesh, const FString& ShapeJson)
 {
     return ImportSet(Mesh, ShapeJson, true);
+}
+
+bool UDazArmImport::ImportLoweredArms(USkeletalMesh* Mesh, const FString& ShapeJson)
+{
+    return ImportSet(Mesh, ShapeJson, false, true);
 }

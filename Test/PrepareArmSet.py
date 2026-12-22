@@ -1,4 +1,4 @@
-"""Prepare the twelve Genesis 9 arm targets for a privately imported figure."""
+"""Prepare Genesis 9 arm targets for a privately imported figure."""
 import argparse
 import gzip
 import json
@@ -13,7 +13,7 @@ def read(path):
     return json.loads(gzip.decompress(data) if data.startswith(b"\x1f\x8b") else data)
 
 
-def prepare(base, reference):
+def prepare(base, reference, lowered=False):
     bones = {f"{side}_{joint}" for side in "lr" for joint in ("shoulder", "upperarm", "forearm")}
     bases = {}
     for node in read(base / "Genesis9.dsf")["node_library"]:
@@ -28,8 +28,11 @@ def prepare(base, reference):
         raise ValueError("Expected 25,182 Genesis 9 base positions in Daz order")
     targets = {}
     for side, sign, reverse in (("l", "p", "n"), ("r", "n", "p")):
-        for stem in (f"shoulder_z55{sign}", f"upperarm_z90{sign}", f"upperarm_y110{reverse}",
-                     f"upperarm_y110{reverse}_z90{sign}", f"forearm_y75{reverse}", f"forearm_y135{reverse}"):
+        stems = (f"shoulder_z55{sign}", f"upperarm_z90{sign}", f"upperarm_y110{reverse}",
+                     f"upperarm_y110{reverse}_z90{sign}", f"forearm_y75{reverse}", f"forearm_y135{reverse}")
+        if lowered:
+            stems = (f"upperarm_z40{reverse}", f"upperarm_y110{reverse}_z40{reverse}")
+        for stem in stems:
             name = f"body_cbs_{stem}_{side}"
             source = base / "Morphs" / "Daz 3D" / "Base Correctives" / (name + ".dsf")
             mod, = read(source)["modifier_library"]
@@ -49,5 +52,6 @@ if __name__ == "__main__":
     parser.add_argument("base", type=Path)
     parser.add_argument("reference", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--lowered", action="store_true", help="Only the four additional arm-down shapes")
     args = parser.parse_args()
-    args.destination.write_text(json.dumps(prepare(args.base, args.reference)), encoding="utf-8")
+    args.destination.write_text(json.dumps(prepare(args.base, args.reference, args.lowered)), encoding="utf-8")

@@ -16,4 +16,8 @@ public:
     /** Add matched Genesis 9 length channels and lower-body correctives. */
     UFUNCTION(BlueprintCallable, Category="Daz|Shape")
     static bool ImportLowerSet(USkeletalMesh* Mesh, const FString& ShapeJson);
+
+    /** Add the four lowered-arm correctives after ImportArmSet. */
+    UFUNCTION(BlueprintCallable, Category="Daz|Shape")
+    static bool ImportLoweredArms(USkeletalMesh* Mesh, const FString& ShapeJson);
 };
