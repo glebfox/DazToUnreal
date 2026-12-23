@@ -11,7 +11,7 @@ from LowerTracks import curves
 from CompareArmPoses import read
 
 
-def gait(lower):
+def gait(lower, relaxed=False):
     rest = {k: np.array(v) for k, v in read(lower / 'refs_0.json')[0]['j'].items()}
     axes = {k: R.from_quat(v) for k, v in read(lower / 'Shapes.json')['bases'].items()}
     path, goals, channels = [], [], {}
@@ -71,9 +71,19 @@ def gait(lower):
             foot_angles = (bf.inv() * rotations(result.x)[1].inv() * pitch * bf).as_euler('zyx', degrees=True)
             for axis, value in enumerate(foot_angles[::-1]):
                 add(foot, axis, value)
-            add(side + '_upperarm', 2, -sign * 61.)
-            add(side + '_upperarm', 1, yaw * 3.)
-            add(side + '_forearm', 1, -sign * 16.)
+            # Genesis 9 clamps the original 61-degree request to 40 degrees.
+            # The relaxed pass preserves every lower-body channel and contact.
+            if relaxed:
+                add(side + '_upperarm', 2, -sign * (31. + 1.5 * (1. - a*a)))
+                add(side + '_upperarm', 1, yaw * 2.8)
+                add(side + '_forearm', 1, -sign * (15. - sign * yaw * .65))
+                for finger, bend in zip(('index', 'mid', 'ring', 'pinky'), (12., 16., 21., 25.)):
+                    for j, scale in enumerate((.65, 1., .48), 1):
+                        add(f'{side}_{finger}{j}', 2, -sign * bend * scale)
+            else:
+                add(side + '_upperarm', 2, -sign * 61.)
+                add(side + '_upperarm', 1, yaw * 3.)
+                add(side + '_forearm', 1, -sign * 16.)
         goals.append(targets)
     return dict(path=path, goals=goals, keys=[[bone, axis, *values] for (bone, axis), values in channels.items()])
 
@@ -84,8 +94,9 @@ if __name__ == '__main__':
     parser.add_argument('scene', type=Path)
     parser.add_argument('figure')
     parser.add_argument('folder', type=Path)
+    parser.add_argument('--relaxed', action='store_true', help='Use wider arm clearance and relaxed fingers')
     args = parser.parse_args()
-    motion = gait(args.lower)
+    motion = gait(args.lower, args.relaxed)
     plan = read(args.lower / 'plan.json')
     plan['tracks'] = [curves()[i] for i in (0, 3, 4, 5)]
     plan.update(motion)

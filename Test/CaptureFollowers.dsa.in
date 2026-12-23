@@ -1,0 +1,60 @@
+(function(){
+ var out=__OUTPUT__;
+ function note(s){print('GAIT FOLLOW '+s);}
+ function save(n,x){var f=new DzFile(out+n+".json");if(!f.open(DzFile.WriteOnly))throw new Error('Write '+n); f.write(JSON.stringify(x));f.close();}
+ try{
+ if(Scene.getNumNodes()!=0) throw new Error('Need empty scene');
+ if(!App.getContentMgr().openFile(__SCENE__,true)) throw new Error('Cannot open preset');
+ processEvents();
+ var fig=Scene.findNodeByLabel(__FIGURE__);
+ if(!fig)throw new Error("Missing figure");
+ var obj=fig.getObject(),shape=obj.getCurrentShape();
+ var res=shape.findProperty('lodlevel') || shape.findPropertyByLabel('Resolution Level');
+ res.setValue(0);
+ function refresh(){Scene.update();processEvents();Scene.update();}
+ refresh();
+ function control(key){var p=fig.findProperty(key); if(p)return p;
+ var mod=obj.findModifier(key); if(!mod)throw new Error("No modifier "+key); return mod.getValueControl();}
+ function xyz(p){return [p.x,p.y,p.z];}
+ var nodes=[],labels=[];
+ for(var i=0;i<Scene.getNumNodes();i++){
+    var n=Scene.getNode(i);
+    if(n==fig || !n.getObject() || !n.getObject().getCurrentShape())continue;
+    var sh=n.getObject().getCurrentShape();
+    var resolution=sh.findProperty('lodlevel') || sh.findPropertyByLabel('Resolution Level');
+    if(resolution)resolution.setValue(0);
+    var smooth=n.findProperty("Enable Smoothing");
+    if(!smooth){
+      var modifier=n.getObject().findModifier("DzMeshSmoothModifier");
+      if(modifier)smooth=modifier.findProperty("Enable Smoothing");
+    }
+    if(smooth){note("SMOOTH OFF "+n.getLabel());smooth.setValue(0);}
+    nodes.push(n);labels.push(n.getLabel());
+ }
+ note(JSON.stringify(labels));
+ var torso=control("body_bs_ProportionTorsoLength"),legs=control("body_bs_ProportionLegsLength");
+ for(var p=-1;p<3;p++){
+   torso.setValue(p==1 ? 1 : (p<0 ? 0.1 : 0));legs.setValue(p==2 ? 0.4 : 0);
+   var until=(new Date()).getTime()+1800;
+   do {
+     refresh();fig.finalize();
+     for(var j=0;j<nodes.length;j++)nodes[j].finalize();
+     refresh();
+   }while((new Date()).getTime()<until);
+   if(p<0)continue;
+   for(var i=0;i<nodes.length;i++){
+     var n=nodes[i];n.finalize();Scene.update();
+     var geom=n.getObject().getCachedGeom();
+     var size=geom.getNumVertices();
+     note([p,i,labels[i],size].join(" "));
+     for(var j=0;j<size;j+=25000){
+        var points=[];
+        for(var k=j;k<Math.min(size,j+25000);k++)points.push(xyz(geom.getVertex(k)));
+        save("matched_"+p+"_"+i+"_"+j,points);
+     }
+   }
+ }
+ save("matchedLabels",labels);torso.setValue(0);legs.setValue(0);refresh();
+ note("DONE "+Scene.saveScene(out+"Matched.duf"));
+ }catch(e){note("ERROR "+e+" line "+e.lineNumber);}
+})();

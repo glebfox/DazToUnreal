@@ -2,6 +2,7 @@
 #include "DazMorphActor.h"
 #include "Engine/SkeletalMesh.h"
 #include "MeshDescription.h"
+#include "Misc/FileHelper.h"
 #include "SkeletalMeshAttributes.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -234,4 +235,62 @@ bool UDazArmImport::ImportLowerSet(USkeletalMesh* Mesh, const FString& ShapeJson
 bool UDazArmImport::ImportLoweredArms(USkeletalMesh* Mesh, const FString& ShapeJson)
 {
     return ImportSet(Mesh, ShapeJson, false, true);
+}
+
+bool UDazArmImport::ImportLengthFollowers(USkeletalMesh* Mesh, const FString& Filename)
+{
+    if (!Mesh || Mesh->GetLODNum() != 1)
+        return false;
+    const auto* Data = Mesh->GetAssetUserData<UDazWidthData>();
+    FMeshDescription* Source = Mesh->GetMeshDescription(0);
+    if (!Data || !Source || Data->Torso.Morph.IsNone() || Data->Legs.Morph.IsNone())
+        return false;
+
+    // G9LF0001: one row per follower vertex, in source order. The three float32
+    // vectors are rest, torso delta and leg delta in UE cm without actor lift.
+    constexpr int32 First = 25182;
+    constexpr int32 Header = 8;
+    constexpr int32 Stride = 9 * sizeof(float);
+    const int32 Count = Source->Vertices().Num();
+    TArray<uint8> Bytes;
+    if (Count <= First || !FFileHelper::LoadFileToArray(Bytes, *Filename) ||
+        Bytes.Num() != Header + int64(Count - First) * Stride ||
+        FMemory::Memcmp(Bytes.GetData(), "G9LF0001", Header) != 0)
+        return false;
+
+    FMeshDescription Edited(*Source);
+    FSkeletalMeshAttributes Attributes(Edited);
+    if (!Attributes.HasMorphTargetPositionsAttribute(Data->Torso.Morph) ||
+        !Attributes.HasMorphTargetPositionsAttribute(Data->Legs.Morph))
+        return false;
+    const auto Positions = Edited.GetVertexPositions();
+    auto Torso = Attributes.GetVertexMorphPositionDelta(Data->Torso.Morph);
+    auto Legs = Attributes.GetVertexMorphPositionDelta(Data->Legs.Morph);
+    for (int32 I = First; I < Count; ++I)
+    {
+        const FVertexID Id(I);
+        float Row[9];
+        FMemory::Memcpy(Row, Bytes.GetData() + Header + (I - First) * Stride, Stride);
+        for (float Value : Row)
+            if (!FMath::IsFinite(Value))
+                return false;
+        const FVector3f Rest(Row[0], Row[1], Row[2]);
+        if (!Edited.Vertices().IsValid(Id) || !Positions[Id].Equals(Rest, .001f)
+            || !Torso[Id].IsZero() || !Legs[Id].IsZero())
+            return false;
+        Torso[Id] = FVector3f(Row[3], Row[4], Row[5]);
+        Legs[Id] = FVector3f(Row[6], Row[7], Row[8]);
+    }
+
+    Mesh->Modify();
+    FMeshDescription Original = MoveTemp(*Source);
+    *Source = MoveTemp(Edited);
+    if (!Mesh->CommitMeshDescription(0))
+    {
+        *Source = MoveTemp(Original);
+        return false;
+    }
+    Mesh->PostEditChange();
+    Mesh->MarkPackageDirty();
+    return true;
 }

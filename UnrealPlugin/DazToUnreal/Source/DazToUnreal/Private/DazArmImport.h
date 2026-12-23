@@ -20,4 +20,8 @@ public:
     /** Add the four lowered-arm correctives after ImportArmSet. */
     UFUNCTION(BlueprintCallable, Category="Daz|Shape")
     static bool ImportLoweredArms(USkeletalMesh* Mesh, const FString& ShapeJson);
+
+    /** Fill existing length channels for the matched, appended follower vertices only. */
+    UFUNCTION(BlueprintCallable, Category="Daz|Shape")
+    static bool ImportLengthFollowers(USkeletalMesh* Mesh, const FString& Filename);
 };
